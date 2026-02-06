@@ -1,0 +1,66 @@
+import net.risingworld.api.Plugin;
+import net.risingworld.api.events.EventMethod;
+import net.risingworld.api.events.Listener;
+import net.risingworld.api.events.player.PlayerUpdateEvent;
+import net.risingworld.api.objects.Npc;
+import net.risingworld.api.objects.Player;
+import net.risingworld.api.utils.Vector3f;
+
+import java.util.*;
+
+public class NpcChatBubblePlugin extends Plugin implements Listener {
+
+    // Configuration – adjust these!
+    private final float TRIGGER_DISTANCE = 8.0f;      // How close player must be
+    private final long COOLDOWN_MS = 8000;            // Don't spam the same NPC too often
+    private final String[] GREETINGS = {
+        "Hey there, stranger!",
+        "Interested in trading?",
+        
+    };
+
+    // Track last time each NPC spoke to each player
+    private final Map<UUID, Map<Npc, Long>> lastSpeakTime = new HashMap<>();
+
+    @Override
+    public void onEnable() {
+        registerEventListener(this);
+        getLogger().info("NPC Proximity Chat plugin enabled!");
+    }
+
+    @EventMethod
+    public void onPlayerUpdate(PlayerUpdateEvent event) {
+        Player player = event.getPlayer();
+        UUID playerUUID = player.getUID();
+
+        // Get all NPCs in the world (or limit to loaded chunk NPCs if performance matters)
+        Collection<Npc> npcs = getWorld().getNpcs();  // or use getNpcsInArea(...) if available in your API version
+
+        for (Npc npc : npcs) {
+            if (npc.isDead() || !npc.isSpawned()) continue;
+
+            Vector3f npcPos = npc.getPosition();
+            Vector3f playerPos = player.getPosition();
+
+            float distance = npcPos.distance(playerPos);
+
+            if (distance <= TRIGGER_DISTANCE) {
+                Map<Npc, Long> npcTimes = lastSpeakTime.computeIfAbsent(playerUUID, k -> new HashMap<>());
+                long last = npcTimes.getOrDefault(npc, 0L);
+
+                long now = System.currentTimeMillis();
+                if (now - last >= COOLDOWN_MS) {
+                    String message = GREETINGS[new Random().nextInt(GREETINGS.length)];
+
+                    // Send to chat (you can color it, prefix with NPC name, etc.)
+                    player.sendChatMessage("[NPC] " + npc.getName() + ": " + message);
+
+                    // Optional: also send system message or different color
+                    // player.sendSystemMessage("[NPC] " + message, Color.YELLOW);
+
+                    npcTimes.put(npc, now);
+                }
+            }
+        }
+    }
+}
